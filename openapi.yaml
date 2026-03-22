@@ -1,0 +1,267 @@
+openapi: 3.0.3
+info:
+  title: Clinic Appointment API
+  version: 1.0.0
+  description: |
+    Simple clinic appointments API. Role-based auth simulation uses the `X-Role` header
+    (`patient`, `clinician`, or `admin`).
+servers:
+  - url: http://localhost:3000
+    description: Local
+
+tags:
+  - name: Appointments
+  - name: Clinicians
+  - name: Health
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Liveness check
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /appointments:
+    post:
+      tags: [Appointments]
+      summary: Create appointment
+      parameters:
+        - $ref: "#/components/parameters/XRolePatientOrAdmin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAppointmentRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Overlapping appointment for clinician
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+    get:
+      tags: [Appointments]
+      summary: List all upcoming appointments
+      parameters:
+        - $ref: "#/components/parameters/XRoleAdmin"
+        - $ref: "#/components/parameters/QueryFrom"
+        - $ref: "#/components/parameters/QueryTo"
+        - $ref: "#/components/parameters/QueryLimit"
+        - $ref: "#/components/parameters/QueryOffset"
+      responses:
+        "200":
+          description: List of appointments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Appointment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /clinicians/{id}/appointments:
+    get:
+      tags: [Clinicians]
+      summary: List upcoming appointments for a clinician
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            example: doc-1
+        - $ref: "#/components/parameters/XRoleClinicianOrAdmin"
+        - $ref: "#/components/parameters/QueryFrom"
+        - $ref: "#/components/parameters/QueryTo"
+        - $ref: "#/components/parameters/QueryLimit"
+        - $ref: "#/components/parameters/QueryOffset"
+      responses:
+        "200":
+          description: List of appointments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Appointment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Clinician not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+
+components:
+  parameters:
+    XRolePatientOrAdmin:
+      name: X-Role
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: [patient, admin]
+        example: patient
+    XRoleAdmin:
+      name: X-Role
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: [admin]
+        example: admin
+    XRoleClinicianOrAdmin:
+      name: X-Role
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: [clinician, admin]
+        example: clinician
+    QueryFrom:
+      name: from
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+        example: "2030-06-01T00:00:00.000Z"
+      description: Lower bound on appointment start (ISO 8601). Defaults to now if omitted.
+    QueryTo:
+      name: to
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+        example: "2030-06-30T23:59:59.000Z"
+      description: Upper bound on appointment start (ISO 8601).
+    QueryLimit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+    QueryOffset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+
+  schemas:
+    ErrorMessage:
+      type: object
+      properties:
+        error:
+          type: string
+    CreateAppointmentRequest:
+      type: object
+      additionalProperties: false
+      required: [clinicianId, patientId, start, end]
+      properties:
+        clinicianId:
+          type: string
+          example: doc-1
+        patientId:
+          type: string
+          example: pat-1
+        start:
+          type: string
+          format: date-time
+          example: "2030-06-16T12:00:00.000Z"
+        end:
+          type: string
+          format: date-time
+          example: "2030-06-16T13:00:00.000Z"
+        clinicianName:
+          type: string
+          example: Dr. Smith
+        patientName:
+          type: string
+          example: Jane Doe
+      example:
+        clinicianId: doc-1
+        patientId: pat-1
+        start: "2030-06-16T12:00:00.000Z"
+        end: "2030-06-16T13:00:00.000Z"
+        clinicianName: Dr. Smith
+        patientName: Jane Doe
+    Appointment:
+      type: object
+      properties:
+        id:
+          type: string
+          example: apt-7f2c9a1b3d4e
+        clinicianId:
+          type: string
+          example: doc-1
+        patientId:
+          type: string
+          example: pat-1
+        start:
+          type: string
+          format: date-time
+          example: "2030-06-16T12:00:00.000Z"
+        end:
+          type: string
+          format: date-time
+          example: "2030-06-16T13:00:00.000Z"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2030-06-15T12:00:00.000Z"
+      example:
+        id: apt-7f2c9a1b3d4e
+        clinicianId: doc-1
+        patientId: pat-1
+        start: "2030-06-16T12:00:00.000Z"
+        end: "2030-06-16T13:00:00.000Z"
+        createdAt: "2030-06-15T12:00:00.000Z"
+
+  responses:
+    BadRequest:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+              details:
+                type: object
+    Forbidden:
+      description: Missing or invalid X-Role, or role not allowed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorMessage"
